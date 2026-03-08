@@ -1,6 +1,8 @@
 node_modules/
 .env
-splitsmart.db
+*.db
+*.sqlite
 *.db-journal
 *.db-wal
 *.db-shm
+.DS_Store

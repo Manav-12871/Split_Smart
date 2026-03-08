@@ -1,12 +1,13 @@
 const db = require('./connection');
 
 function createSchema() {
-    db.exec(`
+  db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
+      upi_id TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -42,7 +43,7 @@ function createSchema() {
       amount_owed REAL NOT NULL
     );
   `);
-    console.log("Database schema initialized.");
+  console.log("Database schema initialized.");
 }
 
 module.exports = createSchema;

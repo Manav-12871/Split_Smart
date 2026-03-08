@@ -13,14 +13,18 @@ function calculateBalances(groupId, db) {
 
     // Fetch all users in the group (for name lookups)
     const members = db.prepare(`
-        SELECT u.id, u.name
+        SELECT u.id, u.name, u.upi_id
         FROM users u
         JOIN group_members gm ON u.id = gm.user_id
         WHERE gm.group_id = ?
     `).all(groupId);
 
     const userNames = {};
-    members.forEach(m => { userNames[m.id] = m.name; });
+    const userUpis = {};
+    members.forEach(m => {
+        userNames[m.id] = m.name;
+        userUpis[m.id] = m.upi_id;
+    });
 
     // net balance map: userId -> net amount
     // positive means others owe that user; negative means user owes others
@@ -74,8 +78,8 @@ function calculateBalances(groupId, db) {
 
         if (rounded > 0) {
             transactions.push({
-                from: { id: debtor.user_id, name: debtor.name },
-                to: { id: creditor.user_id, name: creditor.name },
+                from: { id: debtor.user_id, name: debtor.name, upi_id: userUpis[debtor.user_id] },
+                to: { id: creditor.user_id, name: creditor.name, upi_id: userUpis[creditor.user_id] },
                 amount: rounded
             });
         }

@@ -1,38 +1,39 @@
 const express = require('express');
 const router = express.Router();
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('../db/connection');
 
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const { name, email, password, upi_id } = req.body;
 
         if (!name || !email || !password) {
-            return res.status(400).json({ success: false, error: 'Name, email, and password are required' });
+            return res.status(400).json({ success: false, error: 'All fields are required' });
         }
 
         // Check if email already exists
-        const checkUserStmt = db.prepare('SELECT id FROM users WHERE email = ?');
-        const existingUser = checkUserStmt.get(email);
+        const existingUser = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
 
         if (existingUser) {
             return res.status(400).json({ success: false, error: 'Email already exists' });
         }
 
         // Hash password
-        const saltRounds = 10;
-        const passwordHash = await bcrypt.hash(password, saltRounds);
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(password, salt);
 
         // Insert user
-        const insertUserStmt = db.prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)');
-        const info = insertUserStmt.run(name, email, passwordHash);
+        const result = db.prepare(`
+            INSERT INTO users (name, email, password_hash, upi_id)
+            VALUES (?, ?, ?, ?)
+        `).run(name, email, hashedPassword, upi_id || null);
 
-        const userId = info.lastInsertRowid;
+        const userId = result.lastInsertRowid;
 
         // Generate JWT
-        const userPayload = { id: userId, email, name };
+        const userPayload = { id: userId, email, name, upi_id: upi_id || null };
         const token = jwt.sign(userPayload, process.env.JWT_SECRET);
 
         res.json({
@@ -71,7 +72,44 @@ router.post('/login', async (req, res) => {
         }
 
         // Generate JWT
-        const userPayload = { id: user.id, email: user.email, name: user.name };
+        const userPayload = { id: user.id, email: user.email, name: user.name, upi_id: user.upi_id || null };
+        const token = jwt.sign(userPayload, process.env.JWT_SECRET);
+
+        res.json({
+            success: true,
+            data: {
+                token,
+                user: { id: user.id, email: user.email, name: user.name, upi_id: user.upi_id || null }
+            }
+        });
+
+    } catch (error) {
+        console.error('Login error:', error);
+        res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+});
+
+// PUT /api/auth/profile
+const authMiddleware = require('../middleware/auth');
+
+router.put('/profile', authMiddleware, async (req, res) => {
+    try {
+        const { name, upi_id } = req.body;
+        const userId = req.user.id;
+
+        if (!name) {
+            return res.status(400).json({ success: false, error: 'Name is required' });
+        }
+
+        // Update user
+        db.prepare(`
+            UPDATE users SET name = ?, upi_id = ? WHERE id = ?
+        `).run(name, upi_id || null, userId);
+
+        // Fetch updated user to generate new token
+        const user = db.prepare('SELECT id, email, name, upi_id FROM users WHERE id = ?').get(userId);
+
+        const userPayload = { id: user.id, email: user.email, name: user.name, upi_id: user.upi_id || null };
         const token = jwt.sign(userPayload, process.env.JWT_SECRET);
 
         res.json({
@@ -83,7 +121,7 @@ router.post('/login', async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Login error:', error);
+        console.error('Profile update error:', error);
         res.status(500).json({ success: false, error: 'Internal server error' });
     }
 });
